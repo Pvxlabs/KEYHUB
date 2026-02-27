@@ -1,0 +1,1719 @@
+<!doctype html>
+<html lang="zh-CN">
+    <head>
+        <meta charset="utf-8" />
+        <title>Keyhub</title>
+        <link rel="stylesheet" href="{{ url_for('keyhub_css') }}" />
+    </head>
+    <body>
+        <div class="page-shell">
+            <header>
+                <div class="logo">KEY<span>HUB</span></div>
+                <div style="display: flex; align-items: center; gap: 12px">
+                    <button
+                        class="btn"
+                        style="padding: 4px 10px"
+                        onclick="openUserModal()"
+                        data-open-user-modal="1"
+                    >
+                        用户管理
+                    </button>
+                </div>
+            </header>
+
+            <!-- LIST -->
+            <section class="panel">
+                <div class="panel-header">
+                    <div class="panel-title">Keys</div>
+                    <div style="display: flex; align-items: center; gap: 12px">
+                        <button
+                            class="btn"
+                            style="padding: 4px 10px"
+                            onclick="openModal(event)"
+                            data-open-overlay="1"
+                        >
+                            + 新增 KEY
+                        </button>
+                    </div>
+                </div>
+                <div class="panel-body" style="padding: 0">
+                    {% if not config.keys %}
+                    <div class="empty" style="padding: 20px">
+                        暂无密钥，点击右上角「+ 新增 KEY」创建。
+                    </div>
+                    {% else %}
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>名称</th>
+                                <th>提供商</th>
+                                <th>KEY</th>
+                                <th>添加时间</th>
+                                <th>状态</th>
+                                <th style="text-align: right">余量</th>
+                                <th style="text-align: right">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in config.keys %}
+                            <tr
+                                class="key-row {% if item.id == current_active_id %}active{% endif %}"
+                                onclick="handleKeyRowClick(event, '{{ item.id }}')"
+                                data-key-id="{{ item.id }}"
+                            >
+                                <td class="muted">{{ item.id }}</td>
+                                <td>{{ item.name }}</td>
+                                <td class="muted">{{ item.provider }}</td>
+                                <td class="muted">
+                                    <span class="key-prefix"
+                                        >{{ item.key[:3] if item.key else ''
+                                        }}</span
+                                    ><span class="key-mask">············</span
+                                    ><span class="key-suffix"
+                                        >{{ item.key[-4:] if item.key else ''
+                                        }}</span
+                                    >
+                                </td>
+                                <td class="muted">
+                                    {% if item.created_at %}{{
+                                    item.created_at[:10] | replace("-", ".")
+                                    }}{% else %}—{% endif %}
+                                </td>
+                                <td>
+                                    {% set applied = [] %} {% for cli_name, ids
+                                    in (applied_map or {}).items() %} {% if
+                                    item.id in ids %} {% set _ =
+                                    applied.append(cli_name) %} {% endif %} {%
+                                    endfor %} {% if applied %}
+                                    <span
+                                        class="dot"
+                                        aria-label="active"
+                                    ></span>
+                                    {% else %}
+                                    <span class="status-idle">—</span>
+                                    {% endif %}
+                                </td>
+                                <td style="text-align: right" class="muted">
+                                    {{ item.quota_remaining or '—' }}
+                                </td>
+                                <td style="display: none">
+                                    <form
+                                        method="post"
+                                        action="{{ url_for('use', cli_name='codex', key_id=item.id) }}"
+                                        class="inline"
+                                        data-key-use-form="1"
+                                        data-cli-id="codex"
+                                    ></form>
+                                    <form
+                                        method="post"
+                                        action="{{ url_for('use', cli_name='claude', key_id=item.id) }}"
+                                        class="inline"
+                                        data-key-use-form="1"
+                                        data-cli-id="claude"
+                                    ></form>
+                                    <form
+                                        method="post"
+                                        action="{{ url_for('use', cli_name='gemini', key_id=item.id) }}"
+                                        class="inline"
+                                        data-key-use-form="1"
+                                        data-cli-id="gemini"
+                                    ></form>
+                                </td>
+                                <td
+                                    style="
+                                        text-align: right;
+                                        white-space: nowrap;
+                                    "
+                                >
+                                    <div
+                                        class="actions-wrap"
+                                        data-actions-wrap="1"
+                                    >
+                                        <form
+                                            method="post"
+                                            action="{% if ui_focus == 'cli' and ui_active_cli %}{{ url_for('refresh_key_quota_view', key_id=item.id, cli=ui_active_cli) }}{% else %}{{ url_for('refresh_key_quota_view', key_id=item.id) }}{% endif %}"
+                                            class="inline"
+                                            style="margin-right: 4px"
+                                        >
+                                            <button
+                                                type="submit"
+                                                class="btn"
+                                                style="padding: 4px 10px"
+                                                id="refreshQuotaBtn_{{ item.id }}"
+                                                onclick="markPendingSave('', 'refreshQuotaBtn_{{ item.id }}')"
+                                            >
+                                                Refresh
+                                            </button>
+                                        </form>
+                                        <button
+                                            class="btn btn-edit"
+                                            style="padding: 4px 10px"
+                                            onclick="openEditModal('{{ item.id }}', '{{ (item.name or '') | e }}', '{{ (item.provider or '') | e }}', '{{ (item.category or '') | e }}', '{{ (item.note or '') | e }}', '{{ (item.quota_remaining or '') | e }}', '{{ (item.auth_token or '') | e }}', '{{ (item.key or '') | e }}')"
+                                        >
+                                            Edit
+                                        </button>
+                                        <form
+                                            method="post"
+                                            action="{{ url_for('delete', key_id=item.id, cli=active_cli) }}"
+                                            class="inline"
+                                            data-delete-form="1"
+                                        >
+                                            <button
+                                                type="submit"
+                                                class="btn btn-danger"
+                                                style="padding: 4px 10px"
+                                                data-confirm-delete="1"
+                                                data-confirm-label="OK?"
+                                            >
+                                                Del
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% endif %}
+                </div>
+                <div class="panel-footer">
+                    <div class="muted" style="font-size: 10px">
+                        Total：{{ config.keys | length }} Keys
+                    </div>
+                </div>
+            </section>
+
+            <!-- CLI -->
+            <section class="panel">
+                <div class="panel-header">
+                    <div class="panel-title">CLI Target</div>
+                </div>
+                <div class="panel-body">
+                    <div class="cli-row">
+                        {% for cli in cli_definitions %} {% set cur =
+                        cli.current %} {% set applied = (applied_current or
+                        {}).get(cli.id) %}
+                        <a
+                            href="{% if ui_key_id %}{{ url_for('index', cli=cli.id, key=ui_key_id, focus='cli') }}{% else %}{{ url_for('index', cli=cli.id, focus='cli') }}{% endif %}"
+                            class="cli-card {% if cli.id == ui_active_cli %}active{% endif %}"
+                            data-cli-card="1"
+                            data-cli-id="{{ cli.id }}"
+                        >
+                            <div class="cli-name">{{ cli.label }}</div>
+                            <div class="cli-desc">{{ cli.desc }}</div>
+
+                            {% if cli.id == 'claude' %} {% if
+                            (claude_helper_status or {}).get('configured') %}
+                            <div class="cli-key">HELPER 已配置</div>
+                            {% else %}
+                            <div class="cli-key">HELPER 未配置</div>
+                            {% endif %} {% endif %} {% if applied %}
+                            <div class="cli-key has-key">
+                                APPLIED · ID {{ applied.id }} · ···{{
+                                applied.key[-4:] if applied.key else "????" }}
+                            </div>
+                            {% elif (applied_suffix or {}).get(cli.id) %}
+                            <div class="cli-key has-key">
+                                APPLIED · ···{{ (applied_suffix or
+                                {}).get(cli.id) }}
+                            </div>
+                            {% elif cur %}
+                            <div class="cli-key">
+                                SELECTED · ID {{ cur.id }} · ···{{ cur.key[-4:]
+                                if cur.key else "????" }}
+                            </div>
+                            {% else %}
+                            <div class="cli-key">NOT APPLIED</div>
+                            {% endif %}
+                        </a>
+                        {% endfor %}
+                    </div>
+                    <div class="center">
+                        <form
+                            method="post"
+                            action="{{ url_for('export_cli_view', cli_name=active_cli, key=(ui_key_id or '')) }}"
+                            data-export-form="1"
+                            id="exportForm"
+                        >
+                            <button
+                                type="submit"
+                                class="btn btn-accent btn-lg"
+                                id="exportBtn"
+                            >
+                                执行写入
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </section>
+
+            <!-- PROVIDERS -->
+            <section class="panel">
+                <div class="panel-header">
+                    <div class="panel-title">服务提供商</div>
+                    <button
+                        class="btn"
+                        style="padding: 4px 10px"
+                        onclick="openProviderModal(event)"
+                        data-open-overlay="1"
+                    >
+                        + 新增提供商
+                    </button>
+                </div>
+                <div class="panel-body" style="padding: 0">
+                    {% if not providers %}
+                    <div class="empty" style="padding: 20px">
+                        暂无服务提供商，点击右上角「+ 新增提供商」创建。
+                    </div>
+                    {% else %}
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>名称</th>
+                                <th>AI应用</th>
+                                <th>API URL</th>
+                                <th>官方网站</th>
+                                <th>添加时间</th>
+                                <th>状态</th>
+                                <th style="text-align: right">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for p in (providers or []) %}
+                            <tr>
+                                <td class="muted">{{ p.id }}</td>
+                                <td>{{ p.name }}</td>
+                                <td class="muted">
+                                    {{ (p.models or []) | join(' / ') }}
+                                </td>
+                                <td class="muted">{{ p.api_url or '—' }}</td>
+                                <td class="muted">
+                                    {% if p.website %}
+                                    <a
+                                        class="link"
+                                        href="{{ p.website }}"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        >{{ p.website }}</a
+                                    >
+                                    {% else %} — {% endif %}
+                                </td>
+                                <td class="muted">
+                                    {% if p.created_at %}{{ p.created_at[:10] |
+                                    replace('-', '.') }}{% else %}—{% endif %}
+                                </td>
+                                <td>
+                                    <span class="status-active">● active</span>
+                                </td>
+                                <td
+                                    style="
+                                        text-align: right;
+                                        white-space: nowrap;
+                                    "
+                                >
+                                    <div
+                                        class="actions-wrap"
+                                        data-actions-wrap="1"
+                                    >
+                                        <button
+                                            class="btn btn-edit"
+                                            style="padding: 4px 10px"
+                                            onclick="openEditProviderModal('{{ p.id }}', '{{ (p.name or '') | e }}', '{{ (p.api_url or '') | e }}', '{{ (p.website or '') | e }}', '{{ (p.models or []) | join(',') }}', '{{ (p.auth_token or '') | e }}')"
+                                        >
+                                            Edit
+                                        </button>
+                                        <form
+                                            method="post"
+                                            action="{{ url_for('delete_provider_view', provider_id=p.id, cli=active_cli) }}"
+                                            class="inline"
+                                            data-delete-form="1"
+                                        >
+                                            <button
+                                                type="submit"
+                                                class="btn btn-danger"
+                                                style="padding: 4px 10px"
+                                                data-confirm-delete="1"
+                                                data-confirm-label="OK?"
+                                            >
+                                                Del
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% endif %}
+                </div>
+                <div class="panel-footer">
+                    <div class="muted" style="font-size: 10px">
+                        Total：{{ (providers or []) | length }} Providers
+                    </div>
+                </div>
+            </section>
+
+            <!-- CREATE KEY Modal -->
+            <div class="modal-overlay" id="modal">
+                <div class="modal">
+                    <div class="modal-header">
+                        <div class="panel-title">Create Key</div>
+                        <button
+                            class="modal-close"
+                            onclick="closeModal()"
+                            aria-label="关闭"
+                        >
+                            ✕
+                        </button>
+                    </div>
+                    <div class="modal-body">
+                        <form
+                            method="post"
+                            action="{{ url_for('add', cli=active_cli) }}"
+                            autocomplete="off"
+                        >
+                            <div class="field">
+                                <label>名称（可选）</label>
+                                <input
+                                    type="text"
+                                    name="name"
+                                    placeholder="例如：主号 / 白天用"
+                                />
+                            </div>
+                            <div class="field">
+                                <label>服务提供商</label>
+                                <select name="provider">
+                                    {% for p in (providers or []) %}
+                                    <option value="{{ p.id }}">
+                                        {{ p.name }} ({{ p.id }})
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label>密钥 *</label>
+                                <input type="text" name="key" required />
+                            </div>
+                            <div class="field">
+                                <label>Auth Token（可选）</label>
+                                <input
+                                    type="text"
+                                    name="auth_token"
+                                    placeholder="Bearer ...（每个账号可单独填写）"
+                                />
+                            </div>
+                            <div class="field">
+                                <label>余量（可选）</label>
+                                <input
+                                    type="text"
+                                    name="quota_remaining"
+                                    placeholder="例如：12000 / Unlimited"
+                                />
+                            </div>
+                            <div class="field">
+                                <label>分类（可选）</label>
+                                <input
+                                    type="text"
+                                    name="category"
+                                    placeholder="work / test"
+                                />
+                            </div>
+                            <div class="field">
+                                <label>备注（可选）</label>
+                                <textarea name="note" rows="2"></textarea>
+                            </div>
+                            <div class="form-footer">
+                                <button
+                                    type="submit"
+                                    class="btn btn-accent"
+                                    id="createKeySubmit"
+                                    onclick="
+                                        markPendingSave(
+                                            'modal',
+                                            'createKeySubmit',
+                                        )
+                                    "
+                                >
+                                    保存
+                                </button>
+                                <span class="config-path"
+                                    >{{ config_path }}</span
+                                >
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- USER Modal -->
+            <div class="modal-overlay" id="userModal">
+                <div class="modal">
+                    <div class="modal-header">
+                        <div class="panel-title">User</div>
+                        <button
+                            class="modal-close"
+                            onclick="closeUserModal()"
+                            aria-label="关闭"
+                        >
+                            ✕
+                        </button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="field">
+                            <label>配置文件</label>
+                            <div
+                                class="muted"
+                                style="font-size: 11px; margin-top: 2px"
+                            >
+                                {{ config_path }}
+                            </div>
+                        </div>
+
+                        <form
+                            method="post"
+                            action="{{ url_for('import_config_view') }}"
+                            enctype="multipart/form-data"
+                            autocomplete="off"
+                            style="margin-top: 8px"
+                        >
+                            <div class="field">
+                                <label>导入 keys.json</label>
+                                <input
+                                    type="file"
+                                    name="config"
+                                    accept="application/json,.json"
+                                    required
+                                />
+                            </div>
+                            <div class="form-footer">
+                                <button
+                                    type="submit"
+                                    class="btn btn-accent"
+                                    id="importConfigSubmit"
+                                    onclick="
+                                        markPendingSave(
+                                            'userModal',
+                                            'importConfigSubmit',
+                                        )
+                                    "
+                                >
+                                    导入
+                                </button>
+                            </div>
+                        </form>
+
+                        <div class="field" style="margin-top: 12px">
+                            <label>导出</label>
+                            <a
+                                class="btn"
+                                style="padding: 6px 14px"
+                                href="{{ url_for('export_config_view') }}"
+                                >导出 keys.json</a
+                            >
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- EDIT KEY Modal -->
+            <div class="modal-overlay" id="editModal">
+                <div class="modal">
+                    <div class="modal-header">
+                        <div class="panel-title">Edit Key</div>
+                        <button
+                            class="modal-close"
+                            onclick="closeEditModal()"
+                            aria-label="关闭"
+                        >
+                            ✕
+                        </button>
+                    </div>
+                    <div class="modal-body">
+                        <form
+                            method="post"
+                            id="editForm"
+                            action=""
+                            autocomplete="off"
+                        >
+                            <div class="field">
+                                <label>名称</label>
+                                <input
+                                    type="text"
+                                    name="name"
+                                    id="edit_name"
+                                    required
+                                />
+                            </div>
+                            <div class="field">
+                                <label>服务提供商</label>
+                                <select name="provider" id="edit_provider">
+                                    {% for p in (providers or []) %}
+                                    <option value="{{ p.id }}">
+                                        {{ p.name }} ({{ p.id }})
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label>密钥</label>
+                                <input
+                                    type="text"
+                                    name="key"
+                                    id="edit_key"
+                                    placeholder=""
+                                />
+                            </div>
+                            <div class="field">
+                                <label>Auth Token（可选）</label>
+                                <input
+                                    type="text"
+                                    name="auth_token"
+                                    id="edit_auth_token"
+                                    placeholder="Bearer ...（每个账号可单独填写）"
+                                />
+                            </div>
+                            <div class="field">
+                                <label>余量（可选）</label>
+                                <input
+                                    type="text"
+                                    name="quota_remaining"
+                                    id="edit_quota_remaining"
+                                    placeholder="例如：12000 / Unlimited"
+                                />
+                            </div>
+                            <div class="field">
+                                <label>分类</label>
+                                <input
+                                    type="text"
+                                    name="category"
+                                    id="edit_category"
+                                    placeholder="work / test"
+                                />
+                            </div>
+                            <div class="field">
+                                <label>备注</label>
+                                <textarea
+                                    name="note"
+                                    id="edit_note"
+                                    rows="2"
+                                ></textarea>
+                            </div>
+                            <div class="form-footer">
+                                <button
+                                    type="submit"
+                                    class="btn btn-accent"
+                                    id="editKeySubmit"
+                                    onclick="
+                                        markPendingSave(
+                                            'editModal',
+                                            'editKeySubmit',
+                                        )
+                                    "
+                                >
+                                    保存
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ADD PROVIDER Modal -->
+            <div class="modal-overlay" id="providerModal">
+                <div class="modal">
+                    <div class="modal-header">
+                        <div class="panel-title">Add Provider</div>
+                        <button
+                            class="modal-close"
+                            onclick="closeProviderModal()"
+                            aria-label="关闭"
+                        >
+                            ✕
+                        </button>
+                    </div>
+                    <div class="modal-body">
+                        <form
+                            method="post"
+                            action="{{ url_for('add_provider_view', cli=active_cli) }}"
+                            id="providerCreateForm"
+                            autocomplete="off"
+                        >
+                            <div class="field">
+                                <label>服务提供商名称</label>
+                                <input
+                                    type="text"
+                                    name="name"
+                                    required
+                                    placeholder="例如：Univibe"
+                                />
+                            </div>
+                            <div class="field">
+                                <label>提供商 ID（唯一）</label>
+                                <input
+                                    type="text"
+                                    name="provider_id"
+                                    required
+                                    placeholder="例如：univibe"
+                                />
+                            </div>
+                            <div class="field">
+                                <label>提供的大模型</label>
+                                <div class="check-row">
+                                    <label class="check-item"
+                                        ><input
+                                            type="checkbox"
+                                            name="models"
+                                            value="openai"
+                                            checked
+                                        />
+                                        <span>OpenAI</span></label
+                                    >
+                                    <label class="check-item"
+                                        ><input
+                                            type="checkbox"
+                                            name="models"
+                                            value="claude"
+                                            checked
+                                        />
+                                        <span>Claude</span></label
+                                    >
+                                    <label class="check-item"
+                                        ><input
+                                            type="checkbox"
+                                            name="models"
+                                            value="gemini"
+                                            checked
+                                        />
+                                        <span>Gemini</span></label
+                                    >
+                                </div>
+                            </div>
+                            <div class="field">
+                                <label>API URL 地址</label>
+                                <input
+                                    type="text"
+                                    name="api_url"
+                                    placeholder="https://api.example.com/v1"
+                                />
+                            </div>
+                            <div class="field">
+                                <label>Auth Token（可选）</label>
+                                <input
+                                    type="text"
+                                    name="auth_token"
+                                    placeholder="Bearer ...（仅需要登录态时填写）"
+                                />
+                            </div>
+                            <div class="field">
+                                <label>官方网站</label>
+                                <input
+                                    type="text"
+                                    name="website"
+                                    placeholder="https://example.com"
+                                />
+                            </div>
+                            <div class="form-footer">
+                                <button
+                                    type="submit"
+                                    class="btn btn-accent"
+                                    id="createProviderSubmit"
+                                    onclick="
+                                        markPendingSave(
+                                            'providerModal',
+                                            'createProviderSubmit',
+                                        )
+                                    "
+                                >
+                                    保存
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- EDIT PROVIDER Modal -->
+            <div class="modal-overlay" id="providerEditModal">
+                <div class="modal">
+                    <div class="modal-header">
+                        <div class="panel-title">Edit Provider</div>
+                        <button
+                            class="modal-close"
+                            onclick="closeEditProviderModal()"
+                            aria-label="关闭"
+                        >
+                            ✕
+                        </button>
+                    </div>
+                    <div class="modal-body">
+                        <form
+                            method="post"
+                            id="providerEditForm"
+                            action=""
+                            autocomplete="off"
+                        >
+                            <div class="field">
+                                <label>服务提供商名称</label>
+                                <input
+                                    type="text"
+                                    name="name"
+                                    id="edit_provider_name"
+                                    required
+                                />
+                            </div>
+                            <div class="field">
+                                <label>提供的大模型</label>
+                                <div class="check-row">
+                                    <label class="check-item"
+                                        ><input
+                                            type="checkbox"
+                                            name="models"
+                                            value="openai"
+                                            id="edit_provider_model_openai"
+                                        />
+                                        <span>OpenAI</span></label
+                                    >
+                                    <label class="check-item"
+                                        ><input
+                                            type="checkbox"
+                                            name="models"
+                                            value="claude"
+                                            id="edit_provider_model_claude"
+                                        />
+                                        <span>Claude</span></label
+                                    >
+                                    <label class="check-item"
+                                        ><input
+                                            type="checkbox"
+                                            name="models"
+                                            value="gemini"
+                                            id="edit_provider_model_gemini"
+                                        />
+                                        <span>Gemini</span></label
+                                    >
+                                </div>
+                            </div>
+                            <div class="field">
+                                <label>API URL 地址</label>
+                                <input
+                                    type="text"
+                                    name="api_url"
+                                    id="edit_provider_api_url"
+                                    placeholder="https://api.example.com/v1"
+                                />
+                            </div>
+                            <div class="field">
+                                <label>Auth Token（可选）</label>
+                                <input
+                                    type="text"
+                                    name="auth_token"
+                                    id="edit_provider_auth_token"
+                                    placeholder="Bearer ...（仅需要登录态时填写）"
+                                />
+                            </div>
+                            <div class="field">
+                                <label>官方网站</label>
+                                <input
+                                    type="text"
+                                    name="website"
+                                    id="edit_provider_website"
+                                    placeholder="https://example.com"
+                                />
+                            </div>
+                            <div class="form-footer">
+                                <button
+                                    type="submit"
+                                    class="btn btn-accent"
+                                    id="editProviderSubmit"
+                                    onclick="
+                                        markPendingSave(
+                                            'providerEditModal',
+                                            'editProviderSubmit',
+                                        )
+                                    "
+                                >
+                                    保存
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <script>
+                var _khApplying = false;
+
+                function openModal(e) {
+                    try {
+                        if (e && e.preventDefault) e.preventDefault();
+                        if (e && e.stopPropagation) e.stopPropagation();
+                    } catch (err) {}
+
+                    document.getElementById("modal").classList.add("open");
+                    var dialog = document.querySelector("#modal .modal");
+                    if (dialog) dialog.classList.remove("saved");
+                    var btn = document.getElementById("createKeySubmit");
+                    if (btn) btn.textContent = "保存";
+                }
+                function closeModal() {
+                    document.getElementById("modal").classList.remove("open");
+                }
+
+                function openUserModal() {
+                    document.getElementById("userModal").classList.add("open");
+                    var dialog = document.querySelector("#userModal .modal");
+                    if (dialog) dialog.classList.remove("saved");
+                    var btn = document.getElementById("importConfigSubmit");
+                    if (btn) btn.textContent = "导入";
+                }
+                function closeUserModal() {
+                    document
+                        .getElementById("userModal")
+                        .classList.remove("open");
+                }
+                function handleOverlayClick(e) {
+                    return;
+                }
+
+                function openEditModal(
+                    id,
+                    name,
+                    provider,
+                    category,
+                    note,
+                    quotaRemaining,
+                    authToken,
+                    secret,
+                ) {
+                    document.getElementById("editForm").action =
+                        "/edit/" +
+                        encodeURIComponent(id) +
+                        "?cli={{ active_cli }}";
+                    document.getElementById("edit_name").value = name || "";
+                    document.getElementById("edit_provider").value =
+                        provider || "univibe";
+                    document.getElementById("edit_category").value =
+                        category || "";
+                    document.getElementById("edit_note").value = note || "";
+                    document.getElementById("edit_quota_remaining").value =
+                        quotaRemaining || "";
+                    var at = document.getElementById("edit_auth_token");
+                    if (at) at.value = authToken || "";
+                    document.getElementById("edit_key").value = secret || "";
+
+                    var dialog = document.querySelector("#editModal .modal");
+                    if (dialog) dialog.classList.remove("saved");
+                    var btn = document.getElementById("editKeySubmit");
+                    if (btn) btn.textContent = "保存";
+
+                    document.getElementById("editModal").classList.add("open");
+                }
+                function closeEditModal() {
+                    document
+                        .getElementById("editModal")
+                        .classList.remove("open");
+                }
+                function handleEditOverlayClick(e) {
+                    return;
+                }
+
+                function handleKeyRowClick(e, keyId) {
+                    // If user clicked a control, don't hijack.
+                    var tag =
+                        e.target && e.target.tagName
+                            ? e.target.tagName.toLowerCase()
+                            : "";
+                    if (
+                        tag === "button" ||
+                        tag === "a" ||
+                        tag === "input" ||
+                        tag === "select" ||
+                        tag === "textarea" ||
+                        tag === "label"
+                    ) {
+                        return;
+                    }
+                    // Don't trigger when clicking inside an inline form (e.g. delete form).
+                    if (
+                        e.target &&
+                        e.target.closest &&
+                        e.target.closest("form")
+                    ) {
+                        return;
+                    }
+
+                    var url = null;
+                    try {
+                        url = new URL(window.location.href);
+                    } catch (err) {
+                        url = null;
+                    }
+
+                    var cliId =
+                        url && url.searchParams
+                            ? url.searchParams.get("cli") || ""
+                            : "";
+                    var hasCli = !!cliId;
+                    if (hasCli) {
+                        if (
+                            cliId !== "codex" &&
+                            cliId !== "claude" &&
+                            cliId !== "gemini"
+                        )
+                            return;
+                        var row =
+                            e.target && e.target.closest
+                                ? e.target.closest("tr")
+                                : null;
+                        if (!row) return;
+                        // Use fetch — no page reload.
+                        _applyKeyToCli(cliId, String(keyId || ""), row);
+                        return;
+                    }
+
+                    // No CLI chosen: select key in UI without reload.
+                    try {
+                        if (!url) return;
+                        url.searchParams.set("key", String(keyId || ""));
+                        url.searchParams.set("focus", "key");
+                        history.pushState(
+                            null,
+                            "",
+                            url.pathname + (url.search ? url.search : ""),
+                        );
+                        // Highlight clicked row, deselect others.
+                        var allRows = document.querySelectorAll("tr.key-row");
+                        Array.prototype.forEach.call(allRows, function (r) {
+                            r.classList.remove("active");
+                        });
+                        var clickedRow =
+                            e.target && e.target.closest
+                                ? e.target.closest("tr")
+                                : null;
+                        if (clickedRow) clickedRow.classList.add("active");
+                    } catch (err) {}
+                }
+
+                // ── Apply a key to a CLI via fetch — no page reload. ────────────────
+                function _applyKeyToCli(cliId, keyId, row) {
+                    if (_khApplying) return;
+                    _khApplying = true;
+                    fetch(
+                        "/use/" +
+                            encodeURIComponent(cliId) +
+                            "/" +
+                            encodeURIComponent(keyId),
+                        { method: "POST" },
+                    )
+                        .then(function () {
+                            // Read last-4 suffix from the key row DOM.
+                            var suffix = "";
+                            if (row) {
+                                var suffixEl = row.querySelector(".key-suffix");
+                                if (suffixEl)
+                                    suffix = suffixEl.textContent || "";
+                            }
+                            // Deselect all key rows, then re-highlight the applied one.
+                            var allRows =
+                                document.querySelectorAll("tr.key-row.active");
+                            Array.prototype.forEach.call(allRows, function (r) {
+                                r.classList.remove("active");
+                            });
+                            if (row) row.classList.add("active");
+                            // Deselect all CLI cards, then keep the applied one active.
+                            var allCards =
+                                document.querySelectorAll(".cli-card");
+                            Array.prototype.forEach.call(
+                                allCards,
+                                function (c) {
+                                    c.classList.remove("active");
+                                    c.removeAttribute("data-kh-selected");
+                                },
+                            );
+                            var card = document.querySelector(
+                                '.cli-card[data-cli-id="' + cliId + '"]',
+                            );
+                            if (card) {
+                                // Claude 卡片有两行 .cli-key（HELPER 状态 + APPLIED/SELECTED 状态）
+                                // 这里应更新最后一行状态文本，避免覆盖第一行并导致重复显示。
+                                var keyDivs = card.querySelectorAll(".cli-key");
+                                var keyDiv = keyDivs.length
+                                    ? keyDivs[keyDivs.length - 1]
+                                    : null;
+                                if (keyDiv) {
+                                    keyDiv.textContent =
+                                        "SELECTED · ID " +
+                                        keyId +
+                                        " · ···" +
+                                        suffix;
+                                    keyDiv.classList.remove("has-key");
+                                }
+                                card.setAttribute("data-kh-selected", "1");
+                                card.classList.add("active");
+                            }
+                            // Update URL to ?cli=<id>&key=<id>&focus=cli so selection is preserved.
+                            var newUrl = new URL(window.location.href);
+                            newUrl.searchParams.set("cli", cliId);
+                            newUrl.searchParams.set("key", String(keyId || ""));
+                            newUrl.searchParams.set("focus", "cli");
+                            history.pushState(
+                                null,
+                                "",
+                                newUrl.pathname +
+                                    (newUrl.search ? newUrl.search : ""),
+                            );
+                            // Dynamically update 执行写入 form action to the correct CLI.
+                            try {
+                                var exportForm = document.querySelector(
+                                    'form[data-export-form="1"]',
+                                );
+                                if (exportForm) {
+                                    var action =
+                                        "/export/" + encodeURIComponent(cliId);
+                                    if (keyId) {
+                                        action +=
+                                            "?key=" +
+                                            encodeURIComponent(String(keyId || ""));
+                                    }
+                                    exportForm.action = action;
+                                }
+                            } catch (err2) {}
+                        })
+                        .catch(function () {
+                            // Fallback: full reload keeps data consistent.
+                            window.location.reload();
+                        })
+                        .finally(function () {
+                            _khApplying = false;
+                        });
+                }
+
+                function openProviderModal(e) {
+                    try {
+                        if (e && e.preventDefault) e.preventDefault();
+                        if (e && e.stopPropagation) e.stopPropagation();
+                    } catch (err) {}
+                    document
+                        .getElementById("providerModal")
+                        .classList.add("open");
+                    var dialog = document.querySelector(
+                        "#providerModal .modal",
+                    );
+                    if (dialog) dialog.classList.remove("saved");
+                    var btn = document.getElementById("createProviderSubmit");
+                    if (btn) btn.textContent = "保存";
+                }
+                function closeProviderModal() {
+                    document
+                        .getElementById("providerModal")
+                        .classList.remove("open");
+                }
+                function handleProviderOverlayClick(e) {
+                    return;
+                }
+
+                function openEditProviderModal(
+                    id,
+                    name,
+                    apiUrl,
+                    website,
+                    modelsCsv,
+                    authToken,
+                ) {
+                    document.getElementById("providerEditForm").action =
+                        "/providers/edit/" +
+                        encodeURIComponent(id) +
+                        "?cli={{ active_cli }}";
+                    document.getElementById("edit_provider_name").value =
+                        name || "";
+                    document.getElementById("edit_provider_api_url").value =
+                        apiUrl || "";
+                    document.getElementById("edit_provider_website").value =
+                        website || "";
+                    var at = document.getElementById(
+                        "edit_provider_auth_token",
+                    );
+                    if (at) at.value = authToken || "";
+
+                    var dialog = document.querySelector(
+                        "#providerEditModal .modal",
+                    );
+                    if (dialog) dialog.classList.remove("saved");
+                    var btn = document.getElementById("editProviderSubmit");
+                    if (btn) btn.textContent = "保存";
+
+                    var models = (modelsCsv || "")
+                        .split(",")
+                        .map(function (s) {
+                            return s.trim();
+                        })
+                        .filter(Boolean);
+                    document.getElementById(
+                        "edit_provider_model_openai",
+                    ).checked = models.indexOf("openai") >= 0;
+                    document.getElementById(
+                        "edit_provider_model_claude",
+                    ).checked = models.indexOf("claude") >= 0;
+                    document.getElementById(
+                        "edit_provider_model_gemini",
+                    ).checked = models.indexOf("gemini") >= 0;
+
+                    document
+                        .getElementById("providerEditModal")
+                        .classList.add("open");
+                }
+                function closeEditProviderModal() {
+                    document
+                        .getElementById("providerEditModal")
+                        .classList.remove("open");
+                }
+                function handleProviderEditOverlayClick(e) {
+                    return;
+                }
+
+                function _snapshotOverlayForm(overlayId) {
+                    try {
+                        var overlay = document.getElementById(overlayId);
+                        if (!overlay) return;
+                        var form = overlay.querySelector("form");
+                        if (!form) return;
+
+                        var data = {};
+                        var nodes = form.querySelectorAll(
+                            "input[name], select[name], textarea[name]",
+                        );
+                        Array.prototype.forEach.call(nodes, function (el) {
+                            var name = el.name;
+                            if (!name) return;
+
+                            var type = (el.type || "").toLowerCase();
+                            if (type === "checkbox") {
+                                if (!Array.isArray(data[name])) data[name] = [];
+                                if (el.checked) data[name].push(el.value);
+                                return;
+                            }
+                            if (type === "radio") {
+                                if (el.checked) data[name] = el.value;
+                                return;
+                            }
+
+                            data[name] = el.value;
+                        });
+
+                        sessionStorage.setItem(
+                            "kh_pending_form_" + overlayId,
+                            JSON.stringify(data),
+                        );
+                    } catch (e) {}
+                }
+
+                function _restoreOverlayForm(overlayId) {
+                    try {
+                        var raw =
+                            sessionStorage.getItem(
+                                "kh_pending_form_" + overlayId,
+                            ) || "";
+                        if (!raw) return;
+                        sessionStorage.removeItem(
+                            "kh_pending_form_" + overlayId,
+                        );
+
+                        var data = {};
+                        try {
+                            data = JSON.parse(raw) || {};
+                        } catch (e) {
+                            return;
+                        }
+
+                        var overlay = document.getElementById(overlayId);
+                        if (!overlay) return;
+                        var form = overlay.querySelector("form");
+                        if (!form) return;
+
+                        var nodes = form.querySelectorAll(
+                            "input[name], select[name], textarea[name]",
+                        );
+                        Array.prototype.forEach.call(nodes, function (el) {
+                            var name = el.name;
+                            if (!name) return;
+                            if (!(name in data)) return;
+
+                            var type = (el.type || "").toLowerCase();
+                            if (type === "checkbox") {
+                                var arr = Array.isArray(data[name])
+                                    ? data[name]
+                                    : [];
+                                el.checked = arr.indexOf(el.value) >= 0;
+                                return;
+                            }
+                            if (type === "radio") {
+                                el.checked =
+                                    String(data[name]) === String(el.value);
+                                return;
+                            }
+
+                            el.value = data[name];
+                        });
+                    } catch (e) {}
+                }
+
+                function markPendingSave(overlayId, buttonId) {
+                    try {
+                        sessionStorage.setItem("kh_pending_overlay", overlayId);
+                        sessionStorage.setItem("kh_pending_btn", buttonId);
+                        _snapshotOverlayForm(overlayId);
+                    } catch (e) {}
+                }
+
+                function _applySavedFeedback() {
+                    try {
+                        var m = document.cookie.match(
+                            /(?:^|;\s*)kh_saved=([^;]+)/,
+                        );
+                        var value = m ? decodeURIComponent(m[1]) : "";
+                        if (!value) return;
+
+                        var map = {
+                            create_key: {
+                                overlay: "modal",
+                                btn: "createKeySubmit",
+                            },
+                            edit_key: {
+                                overlay: "editModal",
+                                btn: "editKeySubmit",
+                            },
+                            create_provider: {
+                                overlay: "providerModal",
+                                btn: "createProviderSubmit",
+                            },
+                            edit_provider: {
+                                overlay: "providerEditModal",
+                                btn: "editProviderSubmit",
+                            },
+                            export: { overlay: "", btn: "exportBtn" },
+                            import_config: {
+                                overlay: "userModal",
+                                btn: "importConfigSubmit",
+                            },
+                            refresh_quota: { overlay: "", btn: "" },
+                            refresh_quota_failed: { overlay: "", btn: "" },
+                        };
+                        var target = map[value];
+                        if (!target) return;
+
+                        var overlayId = "";
+                        var buttonId = "";
+                        try {
+                            overlayId =
+                                sessionStorage.getItem("kh_pending_overlay") ||
+                                "";
+                            buttonId =
+                                sessionStorage.getItem("kh_pending_btn") || "";
+                            sessionStorage.removeItem("kh_pending_overlay");
+                            sessionStorage.removeItem("kh_pending_btn");
+                        } catch (e) {}
+
+                        var finalOverlayId = overlayId || target.overlay;
+                        var overlay = finalOverlayId
+                            ? document.getElementById(finalOverlayId)
+                            : null;
+                        if (overlay) overlay.classList.add("open");
+
+                        // Restore form values so the modal doesn't look "emptied" after reload.
+                        if (finalOverlayId) {
+                            _restoreOverlayForm(finalOverlayId);
+                        }
+
+                        var dialog = overlay
+                            ? overlay.querySelector(".modal")
+                            : null;
+                        if (dialog) dialog.classList.add("saved");
+
+                        var btn = document.getElementById(
+                            buttonId || target.btn,
+                        );
+                        if (
+                            value === "refresh_quota" ||
+                            value === "refresh_quota_failed"
+                        ) {
+                            // Refresh quota buttons have dynamic ids; reuse the pending button id.
+                            if (btn) {
+                                btn.textContent =
+                                    value === "refresh_quota" ? "OK" : "FAIL";
+                            }
+                        } else {
+                            if (btn) {
+                                if (value === "export") {
+                                    btn.textContent = "执行成功";
+                                } else if (value === "import_config") {
+                                    btn.textContent = "导入成功";
+                                } else {
+                                    btn.textContent = "保存成功";
+                                }
+                            }
+                        }
+
+                        // Auto close modal after showing "成功".
+                        if (value !== "export" && finalOverlayId) {
+                            window.setTimeout(function () {
+                                try {
+                                    var overlayToClose =
+                                        document.getElementById(finalOverlayId);
+                                    if (overlayToClose)
+                                        overlayToClose.classList.remove("open");
+                                } catch (e) {}
+                            }, 700);
+                        }
+
+                        // For quota refresh: reset the button text shortly.
+                        if (
+                            value === "refresh_quota" ||
+                            value === "refresh_quota_failed"
+                        ) {
+                            // Restore scroll after reload to avoid jumping to top.
+                            try {
+                                var y2 = sessionStorage.getItem("kh_scroll_y");
+                                if (y2 !== null && y2 !== "") {
+                                    window.scrollTo(0, parseInt(y2, 10) || 0);
+                                }
+                            } catch (e) {}
+
+                            window.setTimeout(function () {
+                                try {
+                                    var b = document.getElementById(
+                                        buttonId || "",
+                                    );
+                                    if (b) b.textContent = "Refresh";
+                                } catch (e) {}
+                            }, 900);
+                        }
+
+                        // Clear cookie immediately.
+                        document.cookie =
+                            "kh_saved=; Max-Age=0; path=/; samesite=Lax";
+                    } catch (e) {}
+                }
+
+                document.addEventListener("DOMContentLoaded", function () {
+                    // When user submits with Enter key, onclick may not fire.
+                    try {
+                        var createKeyForm =
+                            document.querySelector("#modal form");
+                        if (createKeyForm) {
+                            createKeyForm.addEventListener(
+                                "submit",
+                                function () {
+                                    markPendingSave("modal", "createKeySubmit");
+                                },
+                            );
+                        }
+                        var editKeyForm = document.getElementById("editForm");
+                        if (editKeyForm) {
+                            editKeyForm.addEventListener("submit", function () {
+                                markPendingSave("editModal", "editKeySubmit");
+                            });
+                        }
+                        var providerCreateForm =
+                            document.getElementById("providerCreateForm");
+                        if (providerCreateForm) {
+                            providerCreateForm.addEventListener(
+                                "submit",
+                                function () {
+                                    markPendingSave(
+                                        "providerModal",
+                                        "createProviderSubmit",
+                                    );
+                                },
+                            );
+                        }
+                        var providerEditForm =
+                            document.getElementById("providerEditForm");
+                        if (providerEditForm) {
+                            providerEditForm.addEventListener(
+                                "submit",
+                                function () {
+                                    markPendingSave(
+                                        "providerEditModal",
+                                        "editProviderSubmit",
+                                    );
+                                },
+                            );
+                        }
+
+                        // Quota refresh buttons (per-row) are forms; remember the clicked button id.
+                        var refreshForms = document.querySelectorAll(
+                            'form[action*="/quota/refresh"]',
+                        );
+                        Array.prototype.forEach.call(
+                            refreshForms,
+                            function (f) {
+                                f.addEventListener("submit", function (ev) {
+                                    try {
+                                        sessionStorage.setItem(
+                                            "kh_scroll_y",
+                                            String(
+                                                window.scrollY ||
+                                                    window.pageYOffset ||
+                                                    0,
+                                            ),
+                                        );
+                                    } catch (e) {}
+                                    try {
+                                        var btn =
+                                            ev && ev.submitter
+                                                ? ev.submitter
+                                                : null;
+                                        if (btn && btn.id) {
+                                            markPendingSave("", btn.id);
+                                        }
+                                    } catch (e) {}
+                                });
+                            },
+                        );
+                    } catch (e) {}
+
+                    // Preserve scroll position around export submit/reload.
+                    try {
+                        var exportForm = document.getElementById("exportForm");
+                        if (exportForm) {
+                            exportForm.addEventListener("submit", function () {
+                                try {
+                                    sessionStorage.setItem(
+                                        "kh_scroll_y",
+                                        String(
+                                            window.scrollY ||
+                                                window.pageYOffset ||
+                                                0,
+                                        ),
+                                    );
+                                } catch (e) {}
+                            });
+                        }
+
+                        var savedFlag =
+                            (document.cookie.match(
+                                /(?:^|;\s*)kh_saved=([^;]+)/,
+                            ) || [])[1] || "";
+                        if (savedFlag === "export") {
+                            var y = sessionStorage.getItem("kh_scroll_y");
+                            if (y !== null && y !== "") {
+                                window.scrollTo(0, parseInt(y, 10) || 0);
+                            }
+                        }
+                    } catch (e) {}
+
+                    _applySavedFeedback();
+                });
+
+                function _openDeleteConfirm(btn) {
+                    if (!btn) return;
+
+                    var wrap = btn.closest
+                        ? btn.closest('[data-actions-wrap="1"]')
+                        : null;
+                    if (!wrap) wrap = btn.parentNode;
+                    if (!wrap) return;
+
+                    // Reset any other confirm states in the same row.
+                    try {
+                        var others = wrap.querySelectorAll(
+                            '[data-confirm-delete="1"]',
+                        );
+                        Array.prototype.forEach.call(others, function (x) {
+                            x.removeAttribute("data-confirming");
+                            x.textContent = "Del";
+                        });
+                    } catch (e) {}
+
+                    btn.setAttribute("data-confirming", "1");
+                    btn.textContent =
+                        btn.getAttribute("data-confirm-label") || "确认删除";
+
+                    // Auto reset after a short time.
+                    window.setTimeout(function () {
+                        try {
+                            if (btn.getAttribute("data-confirming") === "1") {
+                                btn.removeAttribute("data-confirming");
+                                btn.textContent = "Del";
+                            }
+                        } catch (e) {}
+                    }, 3000);
+                }
+
+                function _handleDeleteClick(e) {
+                    var btn =
+                        e.target && e.target.closest
+                            ? e.target.closest(
+                                  'button[data-confirm-delete="1"]',
+                              )
+                            : null;
+                    if (!btn) return;
+
+                    if (btn.getAttribute("data-confirming") === "1") {
+                        // Second click: allow submit.
+                        btn.removeAttribute("data-confirming");
+                        btn.textContent = "Del";
+                        return;
+                    }
+
+                    // First click: show inline confirm, block submit.
+                    e.preventDefault();
+                    e.stopPropagation();
+                    _openDeleteConfirm(btn);
+                }
+
+                document.addEventListener("click", _handleDeleteClick, true);
+
+                function _handleBackgroundClearClick(e) {
+                    try {
+                        // Don't clear when interacting with modals.
+                        var overlay =
+                            e.target && e.target.closest
+                                ? e.target.closest(".modal-overlay.open")
+                                : null;
+                        if (overlay) return;
+
+                        // Don't clear when clicking a CLI card, a key row, or action buttons.
+                        if (e.target && e.target.closest) {
+                            if (e.target.closest(".cli-card")) return;
+                            if (e.target.closest("tr.key-row")) return;
+                            if (e.target.closest('[data-actions-wrap="1"]'))
+                                return;
+                            if (
+                                e.target.closest(
+                                    'button[data-confirm-delete="1"]',
+                                )
+                            )
+                                return;
+                            if (e.target.closest('[data-open-overlay="1"]'))
+                                return;
+                            if (e.target.closest('[data-open-user-modal="1"]'))
+                                return;
+                            if (e.target.closest("form")) return;
+                        }
+
+                        // If UI is already in default state, no-op.
+                        var current = String(window.location.search || "");
+                        if (
+                            current.indexOf("cli=") < 0 &&
+                            current.indexOf("key=") < 0 &&
+                            current.indexOf("focus=") < 0
+                        )
+                            return;
+
+                        // Remove ui params silently — no reload, no flash.
+                        var url = new URL(window.location.href);
+                        url.searchParams.delete("cli");
+                        url.searchParams.delete("key");
+                        url.searchParams.delete("focus");
+                        history.pushState(
+                            null,
+                            "",
+                            url.pathname + (url.search ? url.search : ""),
+                        );
+                        // Update DOM: deselect key rows and all active CLI cards.
+                        try {
+                            var activeRows =
+                                document.querySelectorAll("tr.key-row.active");
+                            Array.prototype.forEach.call(
+                                activeRows,
+                                function (r) {
+                                    r.classList.remove("active");
+                                },
+                            );
+                            var activeCards =
+                                document.querySelectorAll(".cli-card.active");
+                            Array.prototype.forEach.call(
+                                activeCards,
+                                function (c) {
+                                    c.classList.remove("active");
+                                    c.removeAttribute("data-kh-selected");
+                                },
+                            );
+                        } catch (e2) {}
+                    } catch (e) {}
+                }
+
+                document.addEventListener(
+                    "click",
+                    _handleBackgroundClearClick,
+                    true,
+                );
+
+                function _handleCliCardClick(e) {
+                    var card =
+                        e.target && e.target.closest
+                            ? e.target.closest('a[data-cli-card="1"]')
+                            : null;
+                    if (!card) return;
+
+                    try {
+                        var cliId = card.getAttribute("data-cli-id") || "";
+                        var url = new URL(window.location.href);
+                        var selectedKey = url.searchParams.get("key") || "";
+
+                        e.preventDefault();
+                        e.stopPropagation();
+
+                        // KEY already selected: apply it to this CLI via fetch — no reload.
+                        if (selectedKey) {
+                            var selectedRow = document.querySelector(
+                                'tr.key-row[data-key-id="' + selectedKey + '"]',
+                            );
+                            _applyKeyToCli(cliId, selectedKey, selectedRow);
+                            return;
+                        }
+
+                        // No key selected: select this CLI card in UI only (no /use write).
+                        var newUrl = new URL(window.location.href);
+                        newUrl.searchParams.set("cli", cliId);
+                        newUrl.searchParams.set("focus", "cli");
+                        newUrl.searchParams.delete("key");
+                        history.pushState(
+                            null,
+                            "",
+                            newUrl.pathname +
+                                (newUrl.search ? newUrl.search : ""),
+                        );
+                        // Highlight this card, deselect others.
+                        var allCards = document.querySelectorAll(".cli-card");
+                        Array.prototype.forEach.call(allCards, function (c) {
+                            c.classList.remove("active");
+                        });
+                        card.setAttribute("data-kh-selected", "1");
+                        card.classList.add("active");
+                        // Update 执行写入 form action to target this CLI immediately.
+                        try {
+                            var exportForm = document.querySelector(
+                                'form[data-export-form="1"]',
+                            );
+                            if (exportForm) {
+                                var action = "/export/" + encodeURIComponent(cliId);
+                                if (selectedKey) {
+                                    action +=
+                                        "?key=" +
+                                        encodeURIComponent(String(selectedKey || ""));
+                                }
+                                exportForm.action = action;
+                            }
+                        } catch (err) {}
+                    } catch (e) {}
+                }
+
+                document.addEventListener("click", _handleCliCardClick, true);
+
+                document.addEventListener("keydown", function (e) {
+                    if (e.key === "Escape") {
+                        closeModal();
+                        closeUserModal();
+                        closeEditModal();
+                        closeProviderModal();
+                        closeEditProviderModal();
+                    }
+                });
+            </script>
+        </div>
+    </body>
+</html>

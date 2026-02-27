@@ -1,0 +1,22 @@
+# KEYHUB local config (contains secrets)
+keys.json
+
+# Runtime files
+.keyhub.pid
+.keyhub.start.log
+pyrightconfig.json
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# macOS
+.DS_Store
+
+# Claude files
+Claude.md
